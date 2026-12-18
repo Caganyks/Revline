@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Revline — 3D Pist &amp; Drift</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=Inter:wght@400;500;600;700;800&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet" />
+  <!-- FOUC Önleme: CSS, font ve 3D modeller yüklenene kadar ham HTML gizli kalır -->
+  <style id="critical-fouc-guard">
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0d0f12;
+      color: #f4f6fb;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    body:not(.revline-ready) > :not(#revline-boot-loader) {
+      opacity: 0 !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+    }
+    body.revline-ready > :not(#revline-boot-loader) {
+      transition: opacity 0.35s ease;
+    }
+    #revline-boot-loader {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: #0d0f12;
+      color: #f4f6fb;
+      opacity: 1;
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+    #revline-boot-loader.fade-out {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    #revline-boot-loader .boot-logo {
+      font-size: 32px;
+      font-weight: 800;
+      font-style: italic;
+      letter-spacing: 3px;
+      color: #e11d2b;
+    }
+    #revline-boot-loader .boot-text {
+      font-size: 14px;
+      font-weight: 600;
+      color: #d6dce8;
+    }
+    #revline-boot-loader .boot-track {
+      width: 240px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+    #revline-boot-loader .boot-fill {
+      width: 8%;
+      height: 100%;
+      background: #e11d2b;
+      transition: width 0.2s ease;
+    }
+  </style>
+  <script type="module" crossorigin src="./assets/index-BEb_bDc2.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-COU4Utt2.css">
+</head>
+<body>
+  <div id="revline-boot-loader" aria-live="polite">
+    <div class="boot-logo">REVLINE</div>
+    <div id="revline-loading-text" class="boot-text">Yükleniyor...</div>
+    <div class="boot-track"><div id="revline-loading-bar" class="boot-fill"></div></div>
+  </div>
+  <canvas id="webgl-canvas"></canvas>
+
+  <!-- ANA MENÜ / CANLI PİT GARAJI ARAYÜZÜ -->
+  <div id="menu-overlay" class="overlay-layer">
+    <!-- Üst Bar: Sol REVLINE Logosu · Orta 3 Sekme (ANA SAYFA / GARAJ / AYARLAR) -->
+    <header class="pc-top-bar interactive">
+      <div class="revline-brand">
+        <div class="revline-wordmark">
+          <span class="revline-slash" aria-hidden="true"></span>
+          <h1>REVLINE</h1>
+        </div>
+      </div>
+
+      <nav class="top-tabs" aria-label="Ana Menü Sekmeleri">
+        <button class="top-tab active" data-tab="home">ANA SAYFA</button>
+        <button class="top-tab" data-tab="garage">GARAJ</button>
+        <button class="top-tab" data-tab="settings">AYARLAR</button>
+      </nav>
+
+      <div class="top-bar-spacer" aria-hidden="true"></div>
+    </header>
+
+    <!-- Orta İçerik: Sol Ana Kart + Sağ Bilgi Panelleri -->
+    <main class="pc-menu-body">
+      <!-- Sol Sütun (ANA SAYFA sekmesinde görünür) -->
+      <section id="home-left-col" class="left-column interactive">
+        <!-- Tek Giriş Noktası Etkinlik Kartı -->
+        <div class="pc-panel event-card">
+          <div class="panel-header-line">
+            <span class="panel-kicker">PİST ETKİNLİĞİ</span>
+            <h2>YARIŞA BAŞLA</h2>
+          </div>
+
+          <div class="event-silhouette-box">
+            <canvas id="event-track-canvas" width="140" height="74"></canvas>
+            <div id="event-track-stats" class="event-track-meta">7.00 km · 14 Viraj</div>
+          </div>
+
+          <div class="event-summary-grid">
+            <div class="event-stat">
+              <span>Rakip</span>
+              <strong id="summary-rivals">Yok</strong>
+            </div>
+            <div class="event-stat">
+              <span>Tur Sayısı</span>
+              <strong id="summary-laps">Sınırsız</strong>
+            </div>
+            <div class="event-stat">
+              <span>Hava Durumu</span>
+              <strong id="summary-weather">Açık · 22°C</strong>
+            </div>
+          </div>
+
+          <button id="btn-play" class="race-enter-btn">
+            <span id="btn-play-label">Yarışa Gir</span>
+            <span class="enter-arrow">→</span>
+          </button>
+        </div>
+
+        <!-- Sol Alt İki Küçük Ayar Kartı -->
+        <div class="mini-cards-row">
+          <button id="btn-car-tuning" class="pc-panel mini-card" type="button">
+            <div class="mini-card-top">
+              <strong>ARAÇ AYARLARI</strong>
+              <span class="mini-arrow" aria-hidden="true">⚙</span>
+            </div>
+            <p class="mini-desc">Süspansiyon, aero ve lastik ayarları</p>
+            <span id="summary-car-tuning" class="mini-val">Spor · Orta Aero · Spor</span>
+          </button>
+
+          <button id="btn-race-settings" class="pc-panel mini-card" type="button">
+            <div class="mini-card-top">
+              <strong>YARIŞ AYARLARI</strong>
+              <span class="mini-arrow" aria-hidden="true">⚙</span>
+            </div>
+            <p class="mini-desc">Sürüş destekleri ve tur sayısı</p>
+            <span id="summary-race-settings" class="mini-val">%60 TC · Sınırsız</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Sağ Sütun: Üstte Seçili Araç, Altta Pist Detayları -->
+      <section class="right-column interactive">
+        <!-- Sağ Üst: Seçili Araç Bilgisi -->
+        <aside id="car-info-panel" class="pc-panel car-info-card">
+          <div class="car-card-header">
+            <div>
+              <span id="info-class" class="car-class">Sport Sedan · C-Sınıfı</span>
+              <h2 id="info-name">Skoda Octavia RS</h2>
+            </div>
+            <span id="info-drivetrain-badge" class="drive-badge">FWD</span>
+          </div>
+
+          <div class="spec-grid">
+            <div class="spec-item">
+              <span class="spec-label">Güç / Ağırlık</span>
+              <strong id="info-power-weight">265 HP · 1540 kg</strong>
+            </div>
+            <div class="spec-item">
+              <span class="spec-label">Lastik</span>
+              <strong id="info-tires">225/40 R18 Spor</strong>
+            </div>
+            <div class="spec-item">
+              <span class="spec-label">Şanzıman</span>
+              <strong id="info-trans">7 ileri DSG</strong>
+            </div>
+            <div class="spec-item highlight">
+              <span class="spec-label">0-100 km/sa</span>
+              <strong id="info-zero100">6.4 sn</strong>
+            </div>
+          </div>
+
+          <div class="stat-bars">
+            <div class="bar-row">
+              <span>Yol Tutuş</span>
+              <div class="bar-track"><div id="bar-handling" class="bar-fill"></div></div>
+              <span id="val-handling" class="bar-val">84</span>
+            </div>
+            <div class="bar-row">
+              <span>Hızlanma</span>
+              <div class="bar-track"><div id="bar-accel" class="bar-fill"></div></div>
+              <span id="val-accel" class="bar-val">78</span>
+            </div>
+            <div class="bar-row">
+              <span>Drift Dengesi</span>
+              <div class="bar-track"><div id="bar-drift" class="bar-fill"></div></div>
+              <span id="val-drift" class="bar-val">52</span>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Sağ Alt: SON TUR DERECELERİ -->
+        <aside id="recent-laps-panel" class="pc-panel recent-laps-card">
+          <div class="recent-laps-head">
+            <h3>SON TUR DERECELERİ</h3>
+            <p class="recent-laps-sub">En Son Oynananlar</p>
+          </div>
+          <div id="recent-laps-list" class="recent-laps-list"></div>
+          <button id="btn-view-lap-history" class="recent-laps-all-btn" type="button">Tüm Tur Geçmişini Gör →</button>
+        </aside>
+      </section>
+    </main>
+
+    <!-- Garaj Seçim Yönlendirme Alanı -->
+    <div id="garage-notice" class="garage-notice interactive hidden"></div>
+
+    <!-- GARAJ Sekmesi Alt Araç Seçim Barı -->
+    <div id="garage-bar" class="garage-bar interactive hidden">
+      <button id="btn-prev-car" class="arrow-btn" title="Önceki Araç">◀</button>
+      <div id="garage-pills" class="garage-pills"></div>
+      <button id="btn-next-car" class="arrow-btn" title="Sonraki Araç">▶</button>
+      <button id="btn-garage-race" class="race-enter-btn compact garage-go-btn">PİSTE ÇIK</button>
+    </div>
+  </div>
+
+  <!-- ARAÇ AYARLARI MODALI -->
+  <div id="car-tuning-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Araç Ayarları</h2>
+        <button class="modal-close" data-close="car-tuning-modal">✕</button>
+      </div>
+      <div class="settings-list">
+        <label class="setting-row">
+          <span>Süspansiyon Kurulumu</span>
+          <select id="tune-susp">
+            <option value="comfort">Konfor (Yumuşak)</option>
+            <option value="sport">Spor (Dengeli)</option>
+            <option value="track">Pist (Sert)</option>
+          </select>
+        </label>
+        <label class="setting-row">
+          <span>Aerodinamik Downforce</span>
+          <select id="tune-aero">
+            <option value="low">Düşük (Maks. Düzlük Hızı)</option>
+            <option value="medium">Orta (Dengeli)</option>
+            <option value="high">Yüksek (Yüksek Viraj Tutuşu)</option>
+          </select>
+        </label>
+        <label class="setting-row">
+          <span>Lastik Hamuru</span>
+          <select id="tune-tire">
+            <option value="street">Cadde (Dayanıklı)</option>
+            <option value="sport">Spor Performans</option>
+            <option value="slick">Pist Slick (Maks. Tutuş)</option>
+          </select>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- YARIŞ AYARLARI MODALI -->
+  <div id="race-settings-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Yarış Ayarları</h2>
+        <button class="modal-close" data-close="race-settings-modal">✕</button>
+      </div>
+      <div class="settings-list">
+        <label class="setting-row">
+          <span>Sürüş Destekleri (TC / Denge)</span>
+          <select id="race-assist">
+            <option value="0">Kapalı (Saf Kontrol)</option>
+            <option value="0.6">Orta (%60 Destek)</option>
+            <option value="1">Tam Destek (%100)</option>
+          </select>
+        </label>
+        <label class="setting-row">
+          <span>Tur Sayısı</span>
+          <select id="race-laps">
+            <option value="0">Sınırsız (Zaman Karşı)</option>
+            <option value="1">1 Tur Sprint</option>
+            <option value="3">3 Tur Standart</option>
+            <option value="5">5 Tur Dayanıklılık</option>
+          </select>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- İSTATİSTİKLER MODALI -->
+  <div id="stats-modal" class="modal-backdrop hidden">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <h2>Revline · Pilot İstatistikleri</h2>
+        <button class="modal-close" data-close="stats-modal">✕</button>
+      </div>
+      <div id="stats-table-wrap" class="stats-wrap"></div>
+      <div class="modal-footer">
+        <button id="btn-reset-stats" class="danger-btn">İstatistikleri Sıfırla</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AYARLAR MODALI -->
+  <div id="settings-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Sistem &amp; Kontrol Ayarları</h2>
+        <button class="modal-close" data-close="settings-modal">✕</button>
+      </div>
+      <div class="settings-list">
+        <label class="setting-row">
+          <span>Ses Seviyesi (<strong id="lbl-vol">65%</strong>)</span>
+          <input id="set-volume" type="range" min="0" max="100" value="65" />
+        </label>
+        <label class="setting-row">
+          <span>Grafik Kalitesi</span>
+          <select id="set-graphics">
+            <option value="high">Yüksek (Maksimum Detay &amp; Gölge)</option>
+            <option value="medium" selected>Orta (Varsayılan · Dengeli FPS)</option>
+            <option value="low">Düşük (Maksimum FPS)</option>
+          </select>
+        </label>
+        <label class="setting-row">
+          <span>Varsayılan Kamera Açısı</span>
+          <select id="set-camera">
+            <option value="chase">Yakın Takip (Dinamik)</option>
+            <option value="far">Uzak Takip</option>
+            <option value="cockpit">Kokpit (Sürücü Gözü)</option>
+          </select>
+        </label>
+        <label class="setting-row">
+          <span>Direksiyon Hassasiyeti (<strong id="lbl-sens">1.0x</strong>)</span>
+          <input id="set-sens" type="range" min="0.6" max="1.6" step="0.1" value="1.0" />
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-open-stats" class="action-btn">Pilot İstatistiklerini Aç</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PİSTE ÇIKIŞ BİLDİRİMİ -->
+  <div id="dispatch-banner" class="dispatch-banner hidden">
+    <div class="dispatch-spinner"></div>
+    <div id="dispatch-text" class="dispatch-text"></div>
+  </div>
+
+  <!-- PİST İÇİ YARIŞ HUD'I -->
+  <div id="race-hud" class="race-hud hidden">
+    <div class="hud-top-left interactive">
+      <div class="hud-chip-row">
+        <div class="hud-box">
+          <span class="hud-lbl">TUR</span>
+          <strong id="hud-lap">Tur 1</strong>
+        </div>
+        <div class="hud-box">
+          <span class="hud-lbl">CP</span>
+          <strong id="hud-cp">0/8</strong>
+        </div>
+      </div>
+      <div class="hud-times">
+        <div><span>Anlık Tur:</span> <strong id="hud-cur-time">00:00.000</strong></div>
+        <div><span>En İyi Tur:</span> <strong id="hud-best-time">--:--.---</strong></div>
+        <div class="hud-car-tag" id="hud-car-name">Skoda Octavia RS</div>
+      </div>
+    </div>
+
+    <div class="hud-top-right interactive">
+      <div class="hud-actions">
+        <button id="btn-hud-cam" class="hud-btn" title="Kamera Değiştir (C)">Kamera (C)</button>
+        <button id="btn-hud-restart" class="hud-btn" title="Yarışı Yeniden Başlat">Yeniden Başlat</button>
+        <button id="btn-hud-menu" class="hud-btn danger">Ana Menü</button>
+      </div>
+      <canvas id="minimap-canvas" width="160" height="140"></canvas>
+    </div>
+
+    <div id="hud-countdown" class="hud-countdown hidden">3</div>
+    <div id="hud-rewind-banner" class="hud-rewind-banner hidden">↺ 5 sn geri alındı</div>
+    <div id="hud-drift-banner" class="hud-drift-banner hidden">
+      <span class="drift-tag">DRİFT</span>
+      <strong id="hud-drift-angle">0°</strong>
+      <small id="hud-drift-live">+0</small>
+    </div>
+
+    <div class="hud-bottom-right">
+      <div class="drift-total-chip">
+        <span>Drift Skoru</span>
+        <strong id="hud-drift-total">0</strong>
+      </div>
+      <div class="tacho-card">
+        <div class="tacho-top">
+          <div class="speed-block">
+            <strong id="hud-speed">0</strong>
+            <span>km/s</span>
+          </div>
+          <div class="gear-block">
+            <span>VİTES</span>
+            <strong id="hud-gear">1</strong>
+          </div>
+        </div>
+        <div class="rpm-bar-track">
+          <div id="hud-rpm-fill" class="rpm-bar-fill"></div>
+        </div>
+        <div class="tacho-meta">
+          <span id="hud-rpm-val">900 RPM</span>
+          <span id="hud-drive-tag">FWD</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-controls-hint">
+      <span><b>W/S</b> Gaz/Fren</span>
+      <span><b>A/D</b> Direksiyon</span>
+      <span><b>Space</b> El Freni</span>
+      <span><b>R</b> 5 sn Geri Al</span>
+      <span><b>C</b> Kamera</span>
+      <span><b>ESC</b> Duraklat</span>
+    </div>
+  </div>
+
+  <!-- DURAKLATMA MENÜSÜ (ESC) -->
+  <div id="pause-modal" class="modal-backdrop pause-backdrop hidden">
+    <div class="modal-card pause-card">
+      <div class="modal-head">
+        <div>
+          <span class="lap-badge">SÜRÜŞ DURAKLATILDI</span>
+          <h2>Duraklatma Menüsü</h2>
+        </div>
+        <span class="pause-esc-pill">ESC</span>
+      </div>
+
+      <div id="pause-main-panel" class="pause-actions">
+        <button id="btn-pause-resume" class="pause-btn primary">Devam Et</button>
+        <button id="btn-pause-restart" class="pause-btn">Yeniden Başlat</button>
+        <button id="btn-pause-settings" class="pause-btn">Ayarlar</button>
+        <button id="btn-pause-menu" class="pause-btn danger">Ana Menüye Dön</button>
+      </div>
+
+      <div id="pause-settings-panel" class="pause-settings-panel hidden">
+        <div class="settings-list">
+          <div class="setting-row">
+            <span>Ses Seviyesi (<strong id="pause-lbl-vol">65%</strong>)</span>
+            <div class="pause-vol-controls">
+              <input id="pause-set-volume" type="range" min="0" max="100" value="65" />
+              <button id="btn-pause-mute" type="button" class="pause-mute-btn">Açık</button>
+            </div>
+          </div>
+          <label class="setting-row">
+            <span>Grafik / Gölge Kalitesi</span>
+            <select id="pause-set-graphics">
+              <option value="high">Yüksek (Maksimum Detay &amp; Gölge)</option>
+              <option value="medium">Orta (Varsayılan · Dengeli FPS)</option>
+              <option value="low">Düşük (Maksimum FPS)</option>
+            </select>
+          </label>
+          <label class="setting-row">
+            <span>Kamera Açısı</span>
+            <select id="pause-set-camera">
+              <option value="chase">Yakın Takip (Dinamik)</option>
+              <option value="far">Uzak Takip</option>
+              <option value="cockpit">Kokpit (Sürücü Gözü)</option>
+            </select>
+          </label>
+          <label class="setting-row">
+            <span>Direksiyon Hassasiyeti (<strong id="pause-lbl-sens">1.0x</strong>)</span>
+            <input id="pause-set-sens" type="range" min="0.6" max="1.6" step="0.1" value="1.0" />
+          </label>
+        </div>
+        <div class="modal-footer">
+          <button id="btn-pause-settings-back" class="action-btn">← Geri Dön</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TUR İSTATİSTİKLERİ ÖZETİ MODALI -->
+  <div id="lap-summary-modal" class="modal-backdrop hidden">
+    <div class="modal-card lap-summary-card">
+      <div class="modal-head">
+        <div>
+          <span class="lap-badge">TUR İSTATİSTİKLERİ ÖZETİ</span>
+          <h2 id="lap-summary-title">1. Tur Tamamlandı</h2>
+        </div>
+      </div>
+      <div id="lap-summary-body" class="finish-summary"></div>
+      <div class="modal-footer">
+        <button id="btn-lap-menu" class="action-btn">Ana Menüye Dön</button>
+        <button id="btn-lap-continue" class="action-btn primary">Devam Et / Sonraki Tura Geç <span class="lap-hint-key">Enter / Space</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- YARIŞ BİTİŞ ÖZETİ -->
+  <div id="finish-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Sürüş Özeti</h2>
+      </div>
+      <div id="finish-summary" class="finish-summary"></div>
+      <div class="modal-footer">
+        <button id="btn-finish-retry" class="action-btn">Tekrar Sür</button>
+        <button id="btn-finish-menu" class="action-btn primary">Ana Menüye Dön</button>
+      </div>
+    </div>
+  </div>
+
+</body>
+</html>
